@@ -5,6 +5,7 @@ import html as _html
 import json
 import os
 import re
+import subprocess
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,7 +20,7 @@ from agent_migrator.models import (
 from agent_migrator.agents.base import AgentAdapter
 
 # Record types to skip when reading conversations
-_SKIP_TYPES = {"file-history-snapshot", "progress", "system"}
+_SKIP_TYPES = {"file-history-snapshot", "progress", "system", "summary", "custom-title", "permission-mode"}
 
 # CC-internal tool names that have no portable meaning outside Claude Code.
 # These are dropped during read_conversation() so they never reach destination
@@ -51,13 +52,119 @@ def encode_project_path(project_path: Path) -> str:
     """
     Encode an absolute project path to Claude Code's folder-name format.
 
-    Replace every ':', '/' and '\\' with '-'.
-    Unix:    /Users/me/my-app    -> -Users-me-my-app
-    Windows: C:/Users/me/my-app  -> C--Users-me-my-app
+    Keep letters, digits and underscores; replace every other character
+    (including ``/`` and ``:``) with ``-``.  A Unix absolute path therefore
+    keeps its leading hyphen.
+
+    Unix:    /Users/laburo/Documents/mi_repo  -> -Users-laburo-Documents-mi_repo
+    Windows: C:/Users/me/my_app               -> C--Users-me-my_app
     """
-    # Normalise to forward slashes first for consistent encoding
     normalised = str(project_path).replace("\\", "/")
-    return re.sub(r"[:/]", "-", normalised)
+    return re.sub(r"[^a-zA-Z0-9_]", "-", normalised)
+
+
+def _git_toplevel(project_path: Path) -> Path | None:
+    """Return ``git rev-parse --show-toplevel`` for *project_path*, if any."""
+    cwd = project_path if project_path.is_dir() else project_path.parent
+    if not cwd.exists():
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except Exception:
+        return None
+    if proc.returncode != 0:
+        return None
+    root = proc.stdout.strip()
+    return Path(root) if root else None
+
+
+def _resolve_cc_project_path(project_path: Path) -> Path:
+    """Resolve *project_path* to the Git repo root when inside a repository."""
+    resolved = Path(project_path).expanduser().resolve()
+    return _git_toplevel(resolved) or resolved
+
+
+def _first_user_prompt(conv: Conversation) -> str:
+    for turn in conv.turns:
+        if isinstance(turn, TextMessage) and turn.role == "user" and turn.text.strip():
+            return turn.text.strip()
+    return (conv.info.name or "").strip()
+
+
+def _upsert_sessions_index(
+    session_dir: Path,
+    *,
+    session_id: str,
+    jsonl_path: Path,
+    conv: Conversation,
+    project_path: Path,
+) -> None:
+    """Register the migrated session in sessions-index.json when that file exists."""
+    index_path = session_dir / "sessions-index.json"
+    if not index_path.exists():
+        return
+    try:
+        raw = json.loads(index_path.read_text(encoding="utf-8"))
+    except Exception:
+        raw = []
+
+    st = jsonl_path.stat()
+    created = (
+        _ts_iso(conv.info.created_at)
+        if conv.info.created_at
+        else _now_iso()
+    )
+    modified = (
+        _ts_iso(conv.info.updated_at)
+        if conv.info.updated_at
+        else _now_iso()
+    )
+    message_count = conv.info.message_count or sum(
+        1 for t in conv.turns if isinstance(t, TextMessage)
+    )
+    entry = {
+        "sessionId": session_id,
+        "fullPath": str(jsonl_path),
+        "fileMtime": int(st.st_mtime * 1000),
+        "firstPrompt": _first_user_prompt(conv),
+        "summary": conv.info.name or "",
+        "messageCount": message_count,
+        "created": created,
+        "modified": modified,
+        "projectPath": str(project_path),
+    }
+
+    def _without_session(items: list) -> list:
+        return [
+            item for item in items
+            if not (isinstance(item, dict) and item.get("sessionId") == session_id)
+        ]
+
+    if isinstance(raw, list):
+        payload: object = [entry] + _without_session(raw)
+    elif isinstance(raw, dict):
+        if isinstance(raw.get("sessions"), list):
+            raw["sessions"] = [entry] + _without_session(raw["sessions"])
+        elif isinstance(raw.get("entries"), list):
+            raw["entries"] = [entry] + _without_session(raw["entries"])
+        else:
+            raw[session_id] = entry
+        payload = raw
+    else:
+        payload = [entry]
+
+    tmp_path = index_path.with_suffix(".json.tmp")
+    tmp_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    tmp_path.replace(index_path)
 
 
 def _parse_timestamp(ts: str | None) -> datetime | None:
@@ -317,7 +424,8 @@ class ClaudeCodeAdapter(AgentAdapter):
         return _claude_dir().exists()
 
     def list_conversations(self, project_path: Path) -> list[ConversationInfo]:
-        encoded = encode_project_path(project_path.resolve())
+        project_path = _resolve_cc_project_path(project_path)
+        encoded = encode_project_path(project_path)
         session_dir = _projects_dir() / encoded
         if not session_dir.exists():
             return []
@@ -350,7 +458,8 @@ class ClaudeCodeAdapter(AgentAdapter):
         return results
 
     def read_conversation(self, conv_id: str, project_path: Path) -> Conversation:
-        encoded = encode_project_path(project_path.resolve())
+        project_path = _resolve_cc_project_path(project_path)
+        encoded = encode_project_path(project_path)
         jsonl_file = _projects_dir() / encoded / f"{conv_id}.jsonl"
         if not jsonl_file.exists():
             raise FileNotFoundError(f"Claude Code session not found: {jsonl_file}")
@@ -557,7 +666,8 @@ class ClaudeCodeAdapter(AgentAdapter):
         *,
         use_local_backend: bool = False,
     ) -> str:
-        encoded = encode_project_path(project_path.resolve())
+        project_path = _resolve_cc_project_path(project_path)
+        encoded = encode_project_path(project_path)
         session_dir = _projects_dir() / encoded
         session_dir.mkdir(parents=True, exist_ok=True)
 
@@ -570,9 +680,33 @@ class ClaudeCodeAdapter(AgentAdapter):
         # existing plans that share the same conversation name.
         slug_base = re.sub(r"[^a-z0-9]+", "-", conv.info.name.lower()).strip("-") or session_id[:8]
         slug = f"{slug_base}-{uuid.uuid4().hex[:8]}"
+        title = (conv.info.name or "").strip() or slug_base
+        snapshot_msg_id = str(uuid.uuid4())
 
         try:
             with open(tmp_path, "w", encoding="utf-8") as f:
+                # First line: native summary so the extension/Desktop history
+                # picks up the title without requiring `claude --resume`.
+                f.write(json.dumps({
+                    "type": "summary",
+                    "summary": title,
+                    "leafUuid": snapshot_msg_id,
+                }) + "\n")
+                f.write(json.dumps({
+                    "type": "file-history-snapshot",
+                    "messageId": snapshot_msg_id,
+                    "snapshot": {
+                        "messageId": snapshot_msg_id,
+                        "trackedFileBackups": {},
+                        "timestamp": _now_iso(),
+                    },
+                    "isSnapshotUpdate": False,
+                }) + "\n")
+                f.write(json.dumps({
+                    "type": "custom-title",
+                    "customTitle": title,
+                    "sessionId": session_id,
+                }) + "\n")
                 # Leading permission-mode record (required by CC 2.1.x+)
                 f.write(json.dumps({
                     "type": "permission-mode",
@@ -838,10 +972,19 @@ class ClaudeCodeAdapter(AgentAdapter):
             plan_path = plans_dir / f"{slug}.md"
             plan_path.write_text(conv.plan_content, encoding="utf-8")
 
+        _upsert_sessions_index(
+            session_dir,
+            session_id=session_id,
+            jsonl_path=final_path,
+            conv=conv,
+            project_path=project_path,
+        )
+
         return session_id
 
     def delete_conversation(self, conv_id: str, project_path: Path) -> None:
-        encoded = encode_project_path(project_path.resolve())
+        project_path = _resolve_cc_project_path(project_path)
+        encoded = encode_project_path(project_path)
         jsonl_file = _projects_dir() / encoded / f"{conv_id}.jsonl"
         if jsonl_file.exists():
             jsonl_file.unlink()
