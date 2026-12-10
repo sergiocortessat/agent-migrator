@@ -1249,32 +1249,347 @@ def _get_composer_ids(workspace_db: Path) -> list[str]:
         return []
 
 
-def _bubble_ids_from_composer(data: dict) -> list[dict]:
+def _cursor_projects_root() -> Path:
+    return Path.home() / ".cursor" / "projects"
+
+
+_SESSION_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+def _cursor_project_dir(project_path: Path) -> Path | None:
+    """Return ~/.cursor/projects/<encoded> for *project_path*, if it exists."""
+    root = _cursor_projects_root()
+    if not root.exists():
+        return None
+    encoded = _encode_cursor_projects_path(project_path)
+    exp = _encode_cursor_exp_path(project_path)
+    for name in (encoded, f"-{encoded}", exp):
+        if not name:
+            continue
+        candidate = root / name
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def _transcript_ids_for_project(project_dir: Path) -> list[str]:
+    """Session IDs from ~/.cursor/projects/<encoded>/agent-transcripts/."""
+    transcripts = project_dir / "agent-transcripts"
+    if not transcripts.is_dir():
+        return []
+    ids: list[str] = []
+    seen: set[str] = set()
+    for entry in transcripts.iterdir():
+        if entry.name.startswith("task-") or entry.name == "subagents":
+            continue
+        if entry.is_dir():
+            cid = entry.name
+        elif entry.is_file() and entry.suffix == ".jsonl":
+            cid = entry.stem
+        else:
+            continue
+        if cid.startswith("task-") or not _SESSION_UUID_RE.match(cid):
+            continue
+        if cid not in seen:
+            seen.add(cid)
+            ids.append(cid)
+    return ids
+
+
+def _project_transcript_path(project_dir: Path, composer_id: str) -> Path | None:
+    """<encoded>/agent-transcripts/<id>/<id>.jsonl or <encoded>/agent-transcripts/<id>.jsonl."""
+    base = project_dir / "agent-transcripts"
+    nested = base / composer_id / f"{composer_id}.jsonl"
+    if nested.is_file():
+        return nested
+    flat = base / f"{composer_id}.jsonl"
+    if flat.is_file():
+        return flat
+    session_dir = base / composer_id
+    if session_dir.is_dir():
+        for path in session_dir.glob("*.jsonl"):
+            if path.parent.name != "subagents":
+                return path
+    return None
+
+
+def _find_agent_transcript(
+    composer_id: str, project_path: Path | None = None
+) -> Path | None:
+    """Return the .jsonl transcript for a composer, if one exists."""
+    if not composer_id:
+        return None
+    if project_path is not None:
+        project_dir = _cursor_project_dir(project_path)
+        if project_dir is not None:
+            found = _project_transcript_path(project_dir, composer_id)
+            if found is not None:
+                return found
+    root = _cursor_projects_root()
+    if not root.exists():
+        return None
+    for path in root.glob(f"*/agent-transcripts/{composer_id}/{composer_id}.jsonl"):
+        return path
+    for path in root.glob(f"*/agent-transcripts/{composer_id}/*.jsonl"):
+        if path.parent.name != "subagents":
+            return path
+    for path in root.glob(f"*/agent-transcripts/{composer_id}.jsonl"):
+        return path
+    return None
+
+
+def _path_occurs_in_text(text: str, project_path: Path) -> bool:
+    """True if *text* contains str(project_path) as a complete path occurrence."""
+    target = str(project_path)
+    if not target or not text or target not in text:
+        return False
+    tlen = len(target)
+    start = 0
+    while True:
+        i = text.find(target, start)
+        if i < 0:
+            return False
+        after = text[i + tlen] if i + tlen < len(text) else ""
+        if after in ("", "/", "\\", '"', "'", " ", "\n", "\r", "\t", "?", "#"):
+            return True
+        start = i + 1
+
+
+def _composer_json_matches_project(data: dict, project_path: Path) -> bool:
+    """True if composerData JSON refers to the exact project_path directory."""
+    for key in ("workspaceUris", "projectLayouts", "context"):
+        val = data.get(key)
+        if val is None:
+            continue
+        blob = val if isinstance(val, str) else json.dumps(val)
+        if _path_occurs_in_text(blob, project_path):
+            return True
+    try:
+        return _path_occurs_in_text(json.dumps(data), project_path)
+    except Exception:
+        return False
+
+
+def _composer_ids_matching_project(
+    con: sqlite3.Connection, project_path: Path
+) -> list[str]:
+    """composerData rows whose JSON contains the exact project_path."""
+    ids: list[str] = []
+    for key, val in con.execute(
+        "SELECT key, value FROM cursorDiskKV WHERE key LIKE 'composerData:%'"
+    ):
+        cid = key[len("composerData:"):]
+        if not cid or cid.startswith("task-") or not val:
+            continue
+        try:
+            data = json.loads(val)
+        except Exception:
+            continue
+        if isinstance(data, dict) and _composer_json_matches_project(data, project_path):
+            ids.append(cid)
+    return ids
+
+
+def _headers_from_conversation_map(cmap: dict) -> list[dict]:
+    """Turn conversationMap {bubbleId: bubble} into header dicts."""
+    headers: list[dict] = []
+    for bid, bubble in cmap.items():
+        if isinstance(bubble, dict):
+            headers.append({
+                "bubbleId": bubble.get("bubbleId") or bid,
+                "type": bubble.get("type"),
+            })
+        elif bid:
+            headers.append({"bubbleId": bid})
+    return headers
+
+
+def _bubble_headers_from_kv(con: sqlite3.Connection, composer_id: str) -> list[dict]:
+    """Discover bubble headers from cursorDiskKV when composerData headers are empty."""
+    prefix = f"bubbleId:{composer_id}:"
+    rows = con.execute(
+        "SELECT key, value FROM cursorDiskKV WHERE key LIKE ?",
+        (f"{prefix}%",),
+    ).fetchall()
+    items: list[tuple[int, dict]] = []
+    for key, val in rows:
+        bid = key[len(prefix):]
+        if not bid:
+            continue
+        ts = 0
+        btype = None
+        if val:
+            try:
+                bubble = json.loads(val)
+                ts = bubble.get("createdAt") or 0
+                btype = bubble.get("type")
+            except Exception:
+                pass
+        header: dict = {"bubbleId": bid}
+        if btype is not None:
+            header["type"] = btype
+        items.append((ts, header))
+    items.sort(key=lambda x: x[0] or 0)
+    return [h for _, h in items]
+
+
+_JSONL_SKIP_TOOLS = {"GetDynamicTools", "CallDynamicTool"}
+_JSONL_TOOL_NAME_MAP = {
+    "StrReplace": "Edit",
+    "Shell": "Bash",
+}
+_USER_QUERY_RE = re.compile(
+    r"<user_query>\s*(.*?)\s*</user_query>", re.DOTALL | re.IGNORECASE
+)
+
+
+def _iter_transcript_records(path: Path):
+    """Yield parsed JSON objects from an agent-transcript .jsonl file."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    yield json.loads(line)
+                except Exception:
+                    continue
+    except OSError:
+        return
+
+
+def _transcript_text_blocks(rec: dict) -> tuple[str | None, list]:
+    """Return (role, content blocks) from a transcript record."""
+    role = rec.get("role")
+    if role not in ("user", "assistant"):
+        return None, []
+    message = rec.get("message") or {}
+    content = message.get("content") if isinstance(message, dict) else None
+    if isinstance(content, list):
+        return role, content
+    if isinstance(content, str) and content.strip():
+        return role, [{"type": "text", "text": content}]
+    return role, []
+
+
+def _count_transcript_messages(path: Path) -> int:
+    return sum(1 for rec in _iter_transcript_records(path) if rec.get("role") in ("user", "assistant"))
+
+
+def _first_user_text_from_transcript(path: Path) -> str:
+    for rec in _iter_transcript_records(path):
+        role, blocks = _transcript_text_blocks(rec)
+        if role != "user":
+            continue
+        for block in blocks:
+            if not isinstance(block, dict) or block.get("type") != "text":
+                continue
+            text = (block.get("text") or "").strip()
+            if not text:
+                continue
+            m = _USER_QUERY_RE.search(text)
+            return (m.group(1) if m else text).strip()[:60]
+    return ""
+
+
+def _normalize_jsonl_tool_input(name: str, inp: dict) -> dict:
+    out = dict(inp or {})
+    if "file_path" not in out and out.get("path"):
+        out["file_path"] = out["path"]
+    if name == "Write" and "content" not in out and "contents" in out:
+        out["content"] = out["contents"]
+    return out
+
+
+def _turns_from_agent_transcript(path: Path) -> list:
+    """Parse an Agents Window .jsonl transcript into interchange turns."""
+    turns: list = []
+    for rec in _iter_transcript_records(path):
+        role, blocks = _transcript_text_blocks(rec)
+        if role is None:
+            continue
+        for block in blocks:
+            if not isinstance(block, dict):
+                continue
+            btype = block.get("type")
+            if btype == "text":
+                text = (block.get("text") or "").strip()
+                if text:
+                    turns.append(TextMessage(role=role, text=text))
+            elif btype == "tool_use" and role == "assistant":
+                name = block.get("name") or "unknown"
+                if (
+                    name in _JSONL_SKIP_TOOLS
+                    or name in _CURSOR_INTERNAL_TOOLS
+                    or name.startswith("mcp-")
+                    or name.startswith("mcp__")
+                ):
+                    continue
+                std_name = _JSONL_TOOL_NAME_MAP.get(name, name)
+                turns.append(ToolCallMessage(
+                    name=std_name,
+                    input=_normalize_jsonl_tool_input(std_name, block.get("input") or {}),
+                    result="",
+                ))
+    return turns
+
+
+def _bubble_ids_from_composer(
+    data: dict,
+    *,
+    composer_id: str | None = None,
+    con: sqlite3.Connection | None = None,
+) -> list[dict]:
     """
     Return an ordered list of {bubbleId, ...} dicts from a composerData record,
     supporting both current (fullConversationHeadersOnly) and older (conversation) schemas.
+
+    Agents Window chats often leave fullConversationHeadersOnly empty; fall back
+    to conversationMap, then (when *con* is given) bubbleId rows in cursorDiskKV.
     """
     # Newer schema (Cursor _v 13+): fullConversationHeadersOnly
     headers = data.get("fullConversationHeadersOnly")
     if headers:
         return headers
+    cmap = data.get("conversationMap") or {}
+    if isinstance(cmap, dict) and cmap:
+        return _headers_from_conversation_map(cmap)
     # Older schema: conversation array
-    return data.get("conversation") or []
+    older = data.get("conversation") or []
+    if older:
+        return older
+    if con is not None and composer_id:
+        return _bubble_headers_from_kv(con, composer_id)
+    return []
 
 
-def _first_user_text(global_db: sqlite3.Connection, composer_id: str, bubble_items: list) -> str:
+def _first_user_text(
+    global_db: sqlite3.Connection,
+    composer_id: str,
+    bubble_items: list,
+    conversation_map: dict | None = None,
+) -> str:
     """Return the text of the first user bubble, for use as a fallback name."""
+    cmap = conversation_map or {}
     for item in bubble_items:
         bid = item.get("bubbleId")
         if not bid:
             continue
-        row = global_db.execute(
-            "SELECT value FROM cursorDiskKV WHERE key = ?",
-            (f"bubbleId:{composer_id}:{bid}",),
-        ).fetchone()
-        if not row or not row[0]:
-            continue
-        bubble = json.loads(row[0])
+        bubble = cmap.get(bid) if isinstance(cmap.get(bid), dict) else None
+        if bubble is None:
+            row = global_db.execute(
+                "SELECT value FROM cursorDiskKV WHERE key = ?",
+                (f"bubbleId:{composer_id}:{bid}",),
+            ).fetchone()
+            if not row or not row[0]:
+                continue
+            try:
+                bubble = json.loads(row[0])
+            except Exception:
+                continue
         if bubble.get("type") == _TYPE_USER and bubble.get("text", "").strip():
             return bubble["text"].strip()[:60]
     return composer_id[:8]
@@ -1288,42 +1603,86 @@ class CursorAdapter(AgentAdapter):
         return _global_db_path().exists()
 
     def list_conversations(self, project_path: Path) -> list[ConversationInfo]:
+        project_path = Path(project_path)
         ws_dir = _find_workspace_dir(project_path)
-        if ws_dir is None:
-            return []
-
-        composer_ids = _get_composer_ids(ws_dir / "state.vscdb")
-        if not composer_ids:
-            return []
+        composer_ids = _get_composer_ids(ws_dir / "state.vscdb") if ws_dir is not None else []
 
         global_db = _global_db_path()
         con = sqlite3.connect(f"file:{global_db}?mode=ro", uri=True)
+
+        project_dir = _cursor_project_dir(project_path)
+
+        # Agents Window chats live under ~/.cursor/projects/<encoded>/, not in
+        # the classic workspace DB. Never fall back to all global composers.
+        if ws_dir is None or not composer_ids:
+            if project_dir is not None:
+                composer_ids = _transcript_ids_for_project(project_dir)
+            else:
+                composer_ids = _composer_ids_matching_project(con, project_path)
+
+        if not composer_ids:
+            con.close()
+            return []
+
         results: list[ConversationInfo] = []
 
         for cid in composer_ids:
+            if str(cid).startswith("task-"):
+                continue
             row = con.execute(
                 "SELECT value FROM cursorDiskKV WHERE key = ?",
                 (f"composerData:{cid}",),
             ).fetchone()
-            if not row or not row[0]:
-                continue
-            try:
-                data = json.loads(row[0])
-            except Exception:
+            data: dict = {}
+            if row and row[0]:
+                try:
+                    data = json.loads(row[0])
+                except Exception:
+                    data = {}
+
+            bubble_items = _bubble_ids_from_composer(data) if data else []
+            cmap = data.get("conversationMap") or {}
+            transcript_path = (
+                _project_transcript_path(project_dir, cid)
+                if project_dir is not None
+                else None
+            )
+            if transcript_path is None:
+                transcript_path = _find_agent_transcript(cid, project_path)
+            text_turn_count = len(bubble_items)
+            if text_turn_count == 0 and not cmap and transcript_path is None:
                 continue
 
-            bubble_items = _bubble_ids_from_composer(data)
-            name = data.get("name", "").strip()
+            name = (data.get("name") or "").strip()
             if not name:
-                name = _first_user_text(con, cid, bubble_items)
+                if data:
+                    name = _first_user_text(con, cid, bubble_items, cmap)
+                else:
+                    name = cid[:8]
+                if name == cid[:8] and transcript_path is not None:
+                    name = _first_user_text_from_transcript(transcript_path) or name
 
-            updated_ms = data.get("lastUpdatedAt") or data.get("createdAt") or _now_ms()
+            updated_ms = data.get("lastUpdatedAt") or data.get("createdAt")
             created_ms = data.get("createdAt") or updated_ms
+            if not updated_ms and transcript_path is not None:
+                try:
+                    st = transcript_path.stat()
+                    updated_ms = int(st.st_mtime * 1000)
+                    created_ms = int(getattr(st, "st_ctime", st.st_mtime) * 1000)
+                except OSError:
+                    updated_ms = None
+            if not updated_ms:
+                updated_ms = _now_ms()
+            if not created_ms:
+                created_ms = updated_ms
 
             # Total bubble count (user + assistant + tool calls) — a more honest
             # measure of conversation size than user-only turns, since agentic
             # conversations can have hundreds of tool call bubbles per user message.
-            text_turn_count = len(bubble_items)
+            if text_turn_count == 0 and transcript_path is not None:
+                text_turn_count = _count_transcript_messages(transcript_path)
+            if text_turn_count == 0 and not cmap:
+                continue
 
             # Approximate size: sum of raw value bytes for all bubbles in this conversation
             size = 0
@@ -1336,6 +1695,11 @@ class CursorAdapter(AgentAdapter):
                     ).fetchone()
                     if brow and brow[0]:
                         size += brow[0]
+            if size == 0 and transcript_path is not None:
+                try:
+                    size = transcript_path.stat().st_size
+                except OSError:
+                    pass
 
             results.append(ConversationInfo(
                 id=cid,
@@ -1361,11 +1725,29 @@ class CursorAdapter(AgentAdapter):
         ).fetchone()
         if not row or not row[0]:
             con.close()
-            raise ValueError(f"Cursor conversation not found: {conv_id}")
+            transcript = _find_agent_transcript(conv_id, project_path)
+            if transcript is None:
+                raise ValueError(f"Cursor conversation not found: {conv_id}")
+            turns = _turns_from_agent_transcript(transcript)
+            name = _first_user_text_from_transcript(transcript) or conv_id[:8]
+            st = transcript.stat()
+            updated_ms = int(st.st_mtime * 1000)
+            created_ms = int(getattr(st, "st_ctime", st.st_mtime) * 1000)
+            info = ConversationInfo(
+                id=conv_id,
+                name=name,
+                updated_at=_ms_to_dt(updated_ms),
+                created_at=_ms_to_dt(created_ms),
+                message_count=sum(1 for t in turns if isinstance(t, TextMessage)),
+                size_bytes=st.st_size,
+                source_agent=self.agent_id,
+            )
+            return Conversation(info=info, turns=turns, plan_content=None)
 
         data = json.loads(row[0])
-        bubble_items = _bubble_ids_from_composer(data)
-        name = data.get("name", "").strip() or conv_id[:8]
+        bubble_items = _bubble_ids_from_composer(data, composer_id=conv_id, con=con)
+        cmap = data.get("conversationMap") or {}
+        name = (data.get("name") or "").strip() or conv_id[:8]
         updated_ms = data.get("lastUpdatedAt") or data.get("createdAt") or _now_ms()
         created_ms = data.get("createdAt") or updated_ms
 
@@ -1402,16 +1784,18 @@ class CursorAdapter(AgentAdapter):
             bid = item.get("bubbleId")
             if not bid:
                 continue
-            brow = con.execute(
-                "SELECT value FROM cursorDiskKV WHERE key = ?",
-                (f"bubbleId:{conv_id}:{bid}",),
-            ).fetchone()
-            if not brow or not brow[0]:
-                continue
-            try:
-                bubble = json.loads(brow[0])
-            except Exception:
-                continue
+            bubble = cmap.get(bid) if isinstance(cmap.get(bid), dict) else None
+            if bubble is None:
+                brow = con.execute(
+                    "SELECT value FROM cursorDiskKV WHERE key = ?",
+                    (f"bubbleId:{conv_id}:{bid}",),
+                ).fetchone()
+                if not brow or not brow[0]:
+                    continue
+                try:
+                    bubble = json.loads(brow[0])
+                except Exception:
+                    continue
 
             btype = bubble.get("type")
             capability = bubble.get("capabilityType")
@@ -1452,6 +1836,15 @@ class CursorAdapter(AgentAdapter):
                     # Regular assistant text bubble
                     if text:
                         turns.append(TextMessage(role="assistant", text=text))
+
+        con.close()
+
+        if not turns:
+            transcript = _find_agent_transcript(conv_id, project_path)
+            if transcript is not None:
+                turns = _turns_from_agent_transcript(transcript)
+                if name == conv_id[:8]:
+                    name = _first_user_text_from_transcript(transcript) or name
 
         info = ConversationInfo(
             id=conv_id,

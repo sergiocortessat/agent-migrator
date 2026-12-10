@@ -18,6 +18,8 @@ _AGENT_ALIASES: dict[str, str] = {
     "codex":        "codex",
     "cursor":       "cursor",
     "gemini":       "gemini",
+    "opencode":     "opencode",
+    "open-code":    "opencode",
 }
 
 
@@ -34,8 +36,9 @@ def _load_adapters():
     from agent_migrator.agents.codex import CodexAdapter
     from agent_migrator.agents.cursor import CursorAdapter
     from agent_migrator.agents.gemini import GeminiAdapter
+    from agent_migrator.agents.opencode import OpenCodeAdapter
 
-    return [CursorAdapter(), ClaudeCodeAdapter(), CodexAdapter(), GeminiAdapter()]
+    return [CursorAdapter(), ClaudeCodeAdapter(), CodexAdapter(), GeminiAdapter(), OpenCodeAdapter()]
 
 
 def _find_adapter(agent_alias: str, adapters):
