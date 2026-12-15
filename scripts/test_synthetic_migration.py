@@ -14,7 +14,7 @@ Outputs:
     Cursor: <test dir>/.specstory/history/<session-id>.json
 
 The synthetic conversation is associated with the test directory:
-    ~/agent-relay-synthetic-test   (override with the AGENT_RELAY_TEST_DIR env var)
+    ~/Documents/agent-relay-synthetic-test   (override with the AGENT_RELAY_TEST_DIR env var)
 (created by this script if it doesn't exist)
 """
 from __future__ import annotations
@@ -38,7 +38,7 @@ from agent_relay.agents.claude_code import ClaudeCodeAdapter
 from agent_relay.agents.codex import CodexAdapter
 from agent_relay.agents.cursor import CursorAdapter
 
-TEST_DIR = Path(os.environ.get("AGENT_RELAY_TEST_DIR", Path.home() / "agent-relay-synthetic-test"))
+TEST_DIR = Path(os.environ.get("AGENT_RELAY_TEST_DIR", Path.home() / "Documents" / "agent-relay-synthetic-test"))
 TEST_DIR.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------
