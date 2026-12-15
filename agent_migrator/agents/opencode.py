@@ -87,6 +87,9 @@ class OpenCodeAdapter(AgentAdapter):
     # ------------------------------------------------------------------
 
     def list_conversations(self, project_path: Path) -> list[ConversationInfo]:
+        # Sessions are matched by project, not just directory: worktree sessions
+        # store the worktree path as `directory`, and OpenCode can assign several
+        # project ids to one repo (the id changed between 2.5.0 and 2.5.1).
         db = _oc_db_path()
         if not db.exists():
             return []
@@ -100,11 +103,13 @@ class OpenCodeAdapter(AgentAdapter):
                     FROM session_v2 s
                     LEFT JOIN session_message m
                            ON m.session_id = s.id AND m.type = 'user'
-                    WHERE s.directory = ? AND s.time_archived IS NULL
+                    WHERE (s.directory = ?
+                           OR s.project_id IN (SELECT id FROM project WHERE worktree = ?))
+                      AND s.time_archived IS NULL
                     GROUP BY s.id
                     ORDER BY s.time_updated DESC
                     """,
-                    (directory,),
+                    (directory, directory),
                 ).fetchall()
         except Exception:
             return []
