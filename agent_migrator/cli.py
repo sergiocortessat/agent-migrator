@@ -70,6 +70,11 @@ def _conv_info_dict(c) -> dict:
     }
 
 
+def _apply_subagent_flag(args, adapters) -> None:
+    for a in adapters:
+        a.include_subagents = bool(getattr(args, "include_subagents", False))
+
+
 def _run_list(args, adapters) -> None:
     project_path = (args.project_path or Path.cwd()).resolve()
     if not project_path.exists():
@@ -90,6 +95,9 @@ def _run_move(args, adapters) -> None:
     source = _find_adapter(args.source_agent, adapters)
     dest = _find_adapter(args.dest_agent, adapters)
 
+    if args.conv_id:
+        # An explicit ID is unambiguous, so it may point at a subagent session.
+        source.include_subagents = True
     all_convs = source.list_conversations(project_path)
 
     if args.conv_id:
@@ -288,6 +296,9 @@ def main() -> None:
         help="Project directory for interactive mode (default: cwd).",
     )
 
+    parser.add_argument("--include-subagents", action="store_true",
+                        help="Also list subagent sessions (OpenCode), marked with ↳.")
+
     sub = parser.add_subparsers(dest="command")
 
     # list subcommand
@@ -296,6 +307,8 @@ def main() -> None:
                     help="Source agent (claude-code, codex, cursor, gemini).")
     lp.add_argument("--dir", dest="project_path", type=Path, default=None, metavar="PATH",
                     help="Project directory (default: cwd).")
+    lp.add_argument("--include-subagents", action="store_true",
+                    help="Also list subagent sessions (OpenCode), marked with ↳.")
 
     # move subcommand
     mp = sub.add_parser("move", help="Migrate conversations (outputs JSON).")
@@ -307,11 +320,14 @@ def main() -> None:
                     help="Source conversation ID. Omit to migrate all conversations.")
     mp.add_argument("--dir", dest="project_path", type=Path, default=None, metavar="PATH",
                     help="Project directory (default: cwd).")
+    mp.add_argument("--include-subagents", action="store_true",
+                    help="Also list subagent sessions (OpenCode), marked with ↳.")
     mp.add_argument("--allow-cursor-fallback", action="store_true",
                     help="Fall back to local backend if Cursor API upload fails.")
 
     args = parser.parse_args()
     adapters = _load_adapters()
+    _apply_subagent_flag(args, adapters)
 
     if args.command == "list":
         _run_list(args, adapters)

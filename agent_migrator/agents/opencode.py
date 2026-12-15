@@ -79,6 +79,10 @@ class OpenCodeAdapter(AgentAdapter):
     name = "OpenCode"
     agent_id = "opencode"
 
+    # Subagent sessions (parent_id set) are hidden unless this is turned on
+    # (CLI: --include-subagents).
+    include_subagents = False
+
     def is_available(self) -> bool:
         return _oc_db_path().exists()
 
@@ -99,26 +103,30 @@ class OpenCodeAdapter(AgentAdapter):
                 rows = con.execute(
                     """
                     SELECT s.id, s.title, s.time_created, s.time_updated,
-                           COUNT(m.id) AS msg_count
+                           COUNT(m.id) AS msg_count, s.parent_id
                     FROM session_v2 s
                     LEFT JOIN session_message m
                            ON m.session_id = s.id AND m.type = 'user'
                     WHERE (s.directory = ?
                            OR s.project_id IN (SELECT id FROM project WHERE worktree = ?))
                       AND s.time_archived IS NULL
+                      AND (? OR s.parent_id IS NULL)
                     GROUP BY s.id
                     ORDER BY s.time_updated DESC
                     """,
-                    (directory, directory),
+                    (directory, directory, int(self.include_subagents)),
                 ).fetchall()
         except Exception:
             return []
 
         infos: list[ConversationInfo] = []
-        for sid, title, tc, tu, msg_count in rows:
+        for sid, title, tc, tu, msg_count, parent_id in rows:
+            name = title or sid[:12]
+            if parent_id:
+                name = f"↳ {name}"  # subagent session
             infos.append(ConversationInfo(
                 id=sid,
-                name=title or sid[:12],
+                name=name,
                 updated_at=_ms_to_dt(tu),
                 created_at=_ms_to_dt(tc),
                 message_count=msg_count or 0,
