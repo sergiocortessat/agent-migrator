@@ -42,6 +42,37 @@ _STANDARD_TO_OC: dict[str, str] = {v: k for k, v in _OC_TO_STANDARD.items()}
 _SKIP_PART_TYPES: frozenset[str] = frozenset({"reasoning"})
 
 
+def _content_item_to_turn(item: dict, ts) -> "TextMessage | ToolCallMessage | None":
+    """Convert one assistant content item (a text or tool entry) to a normalized turn.
+
+    The same shape appears in two places: as a `session_part` row, and inline in
+    `session_message.data["content"]`. Returns None for items that carry no
+    portable meaning (e.g. reasoning) or are empty.
+    """
+    itype = item.get("type")
+    if itype in _SKIP_PART_TYPES:
+        return None
+    if itype == "text":
+        text = (item.get("text") or "").strip()
+        return TextMessage(role="assistant", text=text, timestamp=ts) if text else None
+    if itype == "tool":
+        tool_name = item.get("name", "")
+        state = item.get("state") or {}
+        tool_input = state.get("input") or {}
+        result_str = ""
+        for c in state.get("content") or []:
+            if isinstance(c, dict) and c.get("type") == "text":
+                result_str = c.get("text", "")
+                break
+        return ToolCallMessage(
+            name=_OC_TO_STANDARD.get(tool_name, tool_name),
+            input=tool_input if isinstance(tool_input, dict) else {},
+            result=result_str,
+            timestamp=ts,
+        )
+    return None
+
+
 def _oc_db_path() -> Path:
     """Return the path to opencode.db, respecting OPENCODE_DB and XDG_DATA_HOME."""
     custom = os.environ.get("OPENCODE_DB")
@@ -180,31 +211,17 @@ class OpenCodeAdapter(AgentAdapter):
 
             elif msg_type == "assistant":
                 parts = sorted(parts_by_msg.get(msg_id, []), key=lambda p: p[0])
-                for _ordinal, ptype, pdata_str in parts:
-                    if ptype in _SKIP_PART_TYPES:
-                        continue
-                    pdata = json.loads(pdata_str)
-                    if ptype == "text":
-                        text = pdata.get("text", "").strip()
-                        if text:
-                            turns.append(TextMessage(role="assistant", text=text, timestamp=ts))
-                    elif ptype == "tool":
-                        tool_name = pdata.get("name", "")
-                        state = pdata.get("state") or {}
-                        tool_input = state.get("input") or {}
-                        content = state.get("content") or []
-                        result_str = ""
-                        for c in content:
-                            if isinstance(c, dict) and c.get("type") == "text":
-                                result_str = c.get("text", "")
-                                break
-                        std_name = _OC_TO_STANDARD.get(tool_name, tool_name)
-                        turns.append(ToolCallMessage(
-                            name=std_name,
-                            input=tool_input if isinstance(tool_input, dict) else {},
-                            result=result_str,
-                            timestamp=ts,
-                        ))
+                if parts:
+                    items = [{**json.loads(pdata_str), "type": ptype}
+                             for _ordinal, ptype, pdata_str in parts]
+                else:
+                    # Sessions written by `opencode session import` (including ours)
+                    # have no session_part rows; the content lives inline in the message.
+                    items = [i for i in (msg_data.get("content") or []) if isinstance(i, dict)]
+                for item in items:
+                    turn = _content_item_to_turn(item, ts)
+                    if turn is not None:
+                        turns.append(turn)
 
         model_str: str | None = None
         if model_json:
