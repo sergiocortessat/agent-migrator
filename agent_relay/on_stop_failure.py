@@ -69,7 +69,7 @@ def main() -> None:
     try:
         result = subprocess.run(
             [
-                "agent-migrator", "move",
+                "agent-relay", "move",
                 "--from", "claude-code",
                 "--to", destination,
                 "--id", session_id,
@@ -94,7 +94,7 @@ def main() -> None:
     except FileNotFoundError:
         _notify(
             "Claude Code Failover",
-            "agent-migrator not found — install with: uv tool install agent-migrator",
+            "agent-relay not found — install with: uv tool install agent-relay",
         )
 
 

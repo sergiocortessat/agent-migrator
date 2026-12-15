@@ -1,6 +1,6 @@
-# Adding a New Tool to agent-migrator
+# Adding a New Tool to agent-relay
 
-This guide explains the architecture of agent-migrator and documents the contracts you must satisfy when adding support for a new AI coding tool.
+This guide explains the architecture of agent-relay and documents the contracts you must satisfy when adding support for a new AI coding tool.
 
 ---
 
@@ -93,7 +93,7 @@ If a source tool uses a native tool name that has no standard equivalent, pass i
 Create a subclass and implement all five methods:
 
 ```python
-from agent_migrator.agents.base import AgentAdapter, AgentNetworkError
+from agent_relay.agents.base import AgentAdapter, AgentNetworkError
 
 class MyAgentAdapter(AgentAdapter):
     name = "My Tool"       # shown in the TUI
@@ -253,7 +253,7 @@ Only subclass `AgentNetworkError` for failures where `use_local_backend=True` is
 
 After implementing your adapter, test these scenarios manually:
 
-1. **Detection**: run `uv run agent-migrator` from a project directory — your tool should appear in the source/destination list.
+1. **Detection**: run `uv run agent-relay` from a project directory — your tool should appear in the source/destination list.
 2. **List**: conversations for the current project are listed with correct names, dates, and message counts.
 3. **Read → Write (round-trip)**: migrate a multi-turn conversation with tool calls from your tool to Claude Code (or Cursor); open the result and confirm the history is readable.
 4. **Write → Read (round-trip)**: migrate from Claude Code (or Cursor) into your tool; open the result in your tool's UI and confirm the history appears.

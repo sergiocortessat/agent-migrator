@@ -12,8 +12,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from agent_migrator.agents.base import AgentAdapter
-from agent_migrator.models import (
+from agent_relay.agents.base import AgentAdapter
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     StandardToolName,

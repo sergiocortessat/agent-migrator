@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from agent_migrator.agents import cursor as C
+from agent_relay.agents import cursor as C
 
 passed = 0
 failed = 0

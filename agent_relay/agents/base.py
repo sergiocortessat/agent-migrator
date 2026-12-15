@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from agent_migrator.models import Conversation, ConversationInfo
+from agent_relay.models import Conversation, ConversationInfo
 
 
 class AgentNetworkError(Exception):

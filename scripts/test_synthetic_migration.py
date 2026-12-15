@@ -14,7 +14,7 @@ Outputs:
     Cursor: <test dir>/.specstory/history/<session-id>.json
 
 The synthetic conversation is associated with the test directory:
-    C:/Users/troyh/Documents/dev/agent-migrator-synthetic-test
+    C:/Users/troyh/Documents/dev/agent-relay-synthetic-test
 (created by this script if it doesn't exist)
 """
 from __future__ import annotations
@@ -26,18 +26,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from agent_migrator.models import (
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     StandardToolName,
     TextMessage,
     ToolCallMessage,
 )
-from agent_migrator.agents.claude_code import ClaudeCodeAdapter
-from agent_migrator.agents.codex import CodexAdapter
-from agent_migrator.agents.cursor import CursorAdapter
+from agent_relay.agents.claude_code import ClaudeCodeAdapter
+from agent_relay.agents.codex import CodexAdapter
+from agent_relay.agents.cursor import CursorAdapter
 
-TEST_DIR = Path("C:/Users/troyh/Documents/dev/agent-migrator-synthetic-test")
+TEST_DIR = Path("C:/Users/troyh/Documents/dev/agent-relay-synthetic-test")
 TEST_DIR.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------
@@ -111,7 +111,7 @@ SYNTHETIC_TURNS = [
     ),
     ToolCallMessage(
         name=StandardToolName.READ,
-        input={"file_path": "C:/Users/troyh/Documents/dev/agent-migrator-synthetic-test/main.py"},
+        input={"file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/main.py"},
         result="# Entry point\nprint('hello world')\n",
         timestamp=ts(6),
     ),
@@ -162,7 +162,7 @@ SYNTHETIC_TURNS = [
     ToolCallMessage(
         name=StandardToolName.WRITE,
         input={
-            "file_path": "C:/Users/troyh/Documents/dev/agent-migrator-synthetic-test/helper.py",
+            "file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/helper.py",
             "content": "def greet(name: str) -> str:\n    return f'Hello, {name}!'\n",
         },
         result="File written successfully.",
@@ -178,7 +178,7 @@ SYNTHETIC_TURNS = [
     ToolCallMessage(
         name=StandardToolName.EDIT,
         input={
-            "file_path": "C:/Users/troyh/Documents/dev/agent-migrator-synthetic-test/main.py",
+            "file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/main.py",
             "old_string": "# Entry point\nprint('hello world')\n",
             "new_string": "# Entry point\nfrom helper import greet\nprint(greet('world'))\n",
         },
@@ -265,7 +265,7 @@ cc = ClaudeCodeAdapter()
 cc_id = run("CC write", lambda: cc.write_conversation(conv, TEST_DIR))
 if cc_id:
     written["CC"] = cc_id
-    from agent_migrator.agents.claude_code import encode_project_path, _projects_dir
+    from agent_relay.agents.claude_code import encode_project_path, _projects_dir
     encoded = encode_project_path(TEST_DIR.resolve())
     jsonl = _projects_dir() / encoded / f"{cc_id}.jsonl"
     print(f"         -> {jsonl}")
@@ -276,7 +276,7 @@ if codex.is_available():
     codex_id = run("Codex write", lambda: codex.write_conversation(conv, TEST_DIR))
     if codex_id:
         written["Codex"] = codex_id
-        from agent_migrator.agents.codex import _find_rollout_file
+        from agent_relay.agents.codex import _find_rollout_file
         rollout = _find_rollout_file(codex_id)
         print(f"         -> {rollout}")
 else:

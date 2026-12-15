@@ -32,11 +32,11 @@ def _humanize(n: int) -> str:
 
 
 def _load_adapters():
-    from agent_migrator.agents.claude_code import ClaudeCodeAdapter
-    from agent_migrator.agents.codex import CodexAdapter
-    from agent_migrator.agents.cursor import CursorAdapter
-    from agent_migrator.agents.gemini import GeminiAdapter
-    from agent_migrator.agents.opencode import OpenCodeAdapter
+    from agent_relay.agents.claude_code import ClaudeCodeAdapter
+    from agent_relay.agents.codex import CodexAdapter
+    from agent_relay.agents.cursor import CursorAdapter
+    from agent_relay.agents.gemini import GeminiAdapter
+    from agent_relay.agents.opencode import OpenCodeAdapter
 
     return [CursorAdapter(), ClaudeCodeAdapter(), CodexAdapter(), GeminiAdapter(), OpenCodeAdapter()]
 
@@ -86,7 +86,7 @@ def _run_list(args, adapters) -> None:
 
 
 def _run_move(args, adapters) -> None:
-    from agent_migrator.agents.base import AgentNetworkError
+    from agent_relay.agents.base import AgentNetworkError
 
     project_path = (args.project_path or Path.cwd()).resolve()
     if not project_path.exists():
@@ -147,7 +147,7 @@ def _run_interactive(args, adapters) -> None:
         )
         sys.exit(1)
 
-    console.print(f"\n[bold]agent-migrator[/bold]  —  project: [cyan]{project_path}[/cyan]\n")
+    console.print(f"\n[bold]agent-relay[/bold]  —  project: [cyan]{project_path}[/cyan]\n")
 
     # Pick source
     src_name = questionary.select(
@@ -204,8 +204,8 @@ def _run_interactive(args, adapters) -> None:
         f"from [bold]{src.name}[/bold] → [bold]{dst.name}[/bold]...\n"
     )
 
-    from agent_migrator.migrator import MigrationEngine
-    from agent_migrator.models import MigrationResult
+    from agent_relay.migrator import MigrationEngine
+    from agent_relay.models import MigrationResult
 
     engine = MigrationEngine()
     results = MigrationResult()
@@ -226,7 +226,7 @@ def _run_interactive(args, adapters) -> None:
                 results.succeeded.append((conv_info, new_id))
                 console.print(" [green]done[/green]")
             except Exception as e:
-                from agent_migrator.agents.base import AgentNetworkError
+                from agent_relay.agents.base import AgentNetworkError
                 if isinstance(e, AgentNetworkError) and not use_local_fallback_decided:
                     use_local_fallback_decided = True
                     console.print(f" [yellow]server upload failed[/yellow]")
@@ -286,7 +286,7 @@ def _run_interactive(args, adapters) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        prog="agent-migrator",
+        prog="agent-relay",
         description="Migrate conversation history between AI coding agents.",
     )
     parser.add_argument(

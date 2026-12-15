@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from agent_migrator.models import (
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     StandardToolName,
@@ -17,7 +17,7 @@ from agent_migrator.models import (
     ToolCallMessage,
     inject_exit_plan_mode,
 )
-from agent_migrator.agents.base import AgentAdapter
+from agent_relay.agents.base import AgentAdapter
 
 _GEMINI_STORAGE = Path.home() / ".gemini" / "tmp"
 
