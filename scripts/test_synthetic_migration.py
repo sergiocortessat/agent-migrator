@@ -11,6 +11,7 @@ Run:
 Outputs:
     CC:     ~/.claude/projects/<encoded test dir>/<session-id>.jsonl
     Codex:  ~/.codex/sessions/…/rollout-…-<session-id>.jsonl
+    OpenCode: ~/.local/share/opencode/opencode.db (session_v2, via `opencode session import`)
     Cursor: <test dir>/.specstory/history/<session-id>.json
 
 The synthetic conversation is associated with the test directory:
@@ -37,6 +38,7 @@ from agent_relay.models import (
 from agent_relay.agents.claude_code import ClaudeCodeAdapter
 from agent_relay.agents.codex import CodexAdapter
 from agent_relay.agents.cursor import CursorAdapter
+from agent_relay.agents.opencode import OpenCodeAdapter
 
 TEST_DIR = Path(os.environ.get("AGENT_RELAY_TEST_DIR", Path.home() / "Documents" / "agent-relay-synthetic-test"))
 TEST_DIR.mkdir(parents=True, exist_ok=True)
@@ -222,7 +224,7 @@ SYNTHETIC_TURNS = [
 info = ConversationInfo(
     id="synthetic-001",
     name="Synthetic Migration Test",
-    source_tool="test",
+    source_agent="test",
     updated_at=ts(18),
     created_at=ts(0),
     message_count=len(SYNTHETIC_TURNS),
@@ -283,6 +285,15 @@ if codex.is_available():
 else:
     print("  [SKIP] Codex (not available)")
 
+# OpenCode (writing needs the `opencode` binary on PATH)
+opencode = OpenCodeAdapter()
+if opencode.is_available():
+    opencode_id = run("OpenCode write", lambda: opencode.write_conversation(conv, TEST_DIR))
+    if opencode_id:
+        written["OpenCode"] = opencode_id
+else:
+    print("  [SKIP] OpenCode (not available)")
+
 # Cursor
 cursor = CursorAdapter()
 if cursor.is_available():
@@ -335,6 +346,16 @@ if "Codex" in written:
         print(f"         tool names: {sorted(tool_names)}")
         print(f"         plan_content: {bool(rt.plan_content)}")
 
+if "OpenCode" in written:
+    rt = run("OpenCode round-trip read", lambda: opencode.read_conversation(written["OpenCode"], TEST_DIR))
+    if rt:
+        n_text = sum(1 for t in rt.turns if isinstance(t, TextMessage))
+        n_tool = sum(1 for t in rt.turns if isinstance(t, ToolCallMessage))
+        tool_names = {t.name for t in rt.turns if isinstance(t, ToolCallMessage)}
+        print(f"         turns={len(rt.turns)} (text={n_text}, tool={n_tool})")
+        print(f"         tool names: {sorted(tool_names)}")
+        print(f"         plan_content: {bool(rt.plan_content)}")
+
 # ---------------------------------------------------------------------------
 # Summary and cleanup prompt
 # ---------------------------------------------------------------------------
@@ -353,6 +374,9 @@ Manual verification steps:
          - A plan visible in the plan panel
   Codex: Open Codex in {TEST_DIR}
          The session should show all turns including tool calls and plan
+  OpenCode: Open OpenCode in {TEST_DIR}
+         The session should show all turns including tool calls.
+         The plan appears as plain assistant text (no native plan UI).
 """)
 
 print("Run this script again with --cleanup to delete the test sessions:")
@@ -364,6 +388,8 @@ if "--cleanup" in sys.argv:
         run("CC delete", lambda: cc.delete_conversation(written["CC"], TEST_DIR))
     if "Codex" in written and codex.is_available():
         run("Codex delete", lambda: codex.delete_conversation(written["Codex"], TEST_DIR))
+    if "OpenCode" in written:
+        run("OpenCode delete", lambda: opencode.delete_conversation(written["OpenCode"], TEST_DIR))
     print("Cleanup done.")
 
 if failed:
