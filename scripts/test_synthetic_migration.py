@@ -14,11 +14,12 @@ Outputs:
     Cursor: <test dir>/.specstory/history/<session-id>.json
 
 The synthetic conversation is associated with the test directory:
-    C:/Users/troyh/Documents/dev/agent-relay-synthetic-test
+    ~/agent-relay-synthetic-test   (override with the AGENT_RELAY_TEST_DIR env var)
 (created by this script if it doesn't exist)
 """
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 from datetime import datetime, timezone
@@ -37,7 +38,7 @@ from agent_relay.agents.claude_code import ClaudeCodeAdapter
 from agent_relay.agents.codex import CodexAdapter
 from agent_relay.agents.cursor import CursorAdapter
 
-TEST_DIR = Path("C:/Users/troyh/Documents/dev/agent-relay-synthetic-test")
+TEST_DIR = Path(os.environ.get("AGENT_RELAY_TEST_DIR", Path.home() / "agent-relay-synthetic-test"))
 TEST_DIR.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------
@@ -111,7 +112,7 @@ SYNTHETIC_TURNS = [
     ),
     ToolCallMessage(
         name=StandardToolName.READ,
-        input={"file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/main.py"},
+        input={"file_path": str(TEST_DIR / "main.py")},
         result="# Entry point\nprint('hello world')\n",
         timestamp=ts(6),
     ),
@@ -162,7 +163,7 @@ SYNTHETIC_TURNS = [
     ToolCallMessage(
         name=StandardToolName.WRITE,
         input={
-            "file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/helper.py",
+            "file_path": str(TEST_DIR / "helper.py"),
             "content": "def greet(name: str) -> str:\n    return f'Hello, {name}!'\n",
         },
         result="File written successfully.",
@@ -178,7 +179,7 @@ SYNTHETIC_TURNS = [
     ToolCallMessage(
         name=StandardToolName.EDIT,
         input={
-            "file_path": "C:/Users/troyh/Documents/dev/agent-relay-synthetic-test/main.py",
+            "file_path": str(TEST_DIR / "main.py"),
             "old_string": "# Entry point\nprint('hello world')\n",
             "new_string": "# Entry point\nfrom helper import greet\nprint(greet('world'))\n",
         },
