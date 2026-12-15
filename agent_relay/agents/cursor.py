@@ -714,6 +714,50 @@ def _adapt_cc_tool(
     return cursor_name, tool_num, json.dumps(params), result, code_blocks, {}
 
 
+_SESSION_KEY_PREFIXES = (
+    "composerData",
+    "bubbleId",
+    "checkpointId",
+    "messageRequestContext",
+    "composerConvHeaders",
+    "composerRootWriterDiagnostic",
+)
+
+
+def _cursor_is_running() -> bool:
+    """Best-effort check for a running Cursor process (False if it cannot tell).
+
+    Cursor keeps its state in memory and rewrites it on its own schedule, so a
+    session written to its databases while it is open can be overwritten and
+    never show up in the sidebar.
+    """
+    import subprocess
+
+    try:
+        if platform.system() == "Windows":
+            out = subprocess.run(
+                ["tasklist", "/FI", "IMAGENAME eq Cursor.exe", "/NH"],
+                capture_output=True, text=True, timeout=10,
+            ).stdout
+            return "Cursor.exe" in out
+        for name in ("Cursor", "cursor"):
+            r = subprocess.run(["pgrep", "-x", name], capture_output=True, timeout=10)
+            if r.returncode == 0:
+                return True
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
+def _require_cursor_closed(action: str) -> None:
+    if _cursor_is_running():
+        raise RuntimeError(
+            f"Cursor is running. Quit Cursor completely (Cmd+Q / File > Exit) before you "
+            f"{action}: it keeps its state in memory and would overwrite the change, "
+            "so the conversation would not show up."
+        )
+
+
 def _global_db_path() -> Path:
     system = platform.system()
     if system == "Windows":
@@ -1864,6 +1908,7 @@ class CursorAdapter(AgentAdapter):
         *,
         use_local_backend: bool = False,
     ) -> str:
+        _require_cursor_closed("write a conversation to it")
         ws_dir = _find_workspace_dir(project_path)
         if ws_dir is None:
             raise RuntimeError(
@@ -2484,18 +2529,17 @@ class CursorAdapter(AgentAdapter):
         return composer_id
 
     def delete_conversation(self, conv_id: str, project_path: Path) -> None:
+        _require_cursor_closed("delete a conversation from it")
         global_db = _global_db_path()
         con = sqlite3.connect(str(global_db))
         try:
             with con:
-                con.execute(
-                    "DELETE FROM cursorDiskKV WHERE key = ?",
-                    (f"composerData:{conv_id}",),
-                )
-                con.execute(
-                    "DELETE FROM cursorDiskKV WHERE key LIKE ?",
-                    (f"bubbleId:{conv_id}:%",),
-                )
+                # Every key class that write_conversation creates for a session.
+                for prefix in _SESSION_KEY_PREFIXES:
+                    con.execute(
+                        "DELETE FROM cursorDiskKV WHERE key = ? OR key LIKE ?",
+                        (f"{prefix}:{conv_id}", f"{prefix}:{conv_id}:%"),
+                    )
         finally:
             con.close()
 

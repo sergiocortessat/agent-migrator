@@ -126,6 +126,9 @@ def _run_move(args, adapters) -> None:
                 })
             else:
                 _json_error(str(e))
+        except RuntimeError as e:
+            # e.g. Cursor is running, or the project was never opened in Cursor
+            _json_error(str(e))
 
     print(json.dumps(results))
 
