@@ -116,6 +116,13 @@ Conversations are read into a tool-agnostic normalized format (`TextMessage` and
 - **Subagents:** each subagent runs as its own session with a parent. They are hidden by default (see `--include-subagents`).
 - **Writing** to OpenCode needs the `opencode` binary on your `PATH`, because sessions are imported with `opencode session import`.
 
+### Codex notes
+
+- **Sessions written to Codex may not show up in its session list.** Newer Codex versions (the desktop app, and the CLI bundled with it) list conversations from their own database (`~/.codex/state_5.sqlite`), not by scanning `~/.codex/sessions/`. agent-relay writes only the rollout file, so the session is not registered there.
+- **You can still open it by id:** `codex resume <session-id>`. It will not appear in `codex resume --all`.
+- Tested once, with Codex `0.178.0-alpha.5` (the CLI bundled in the ChatGPT app) on macOS: absent from the `--all` list, opened correctly by id. Other versions, and the Codex desktop interface itself, have not been checked.
+- Reading *from* Codex is not affected.
+
 ### Extensibility
 
 To add support for a new coding agent, implement the `AgentAdapter` interface in `agent_relay/agents/` and register it in `cli.py`:
