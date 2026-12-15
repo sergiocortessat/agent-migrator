@@ -5,7 +5,8 @@ description = "Migrate conversation history between AI coding agents"
 readme = "README.md"
 license = { text = "CC-BY-SA-4.0" }
 authors = [
-    { name = "Troy Gunawardene", email = "gunawardene.t@northeastern.edu" }
+    { name = "Sergio Cortessat", email = "sergio.cortessat@gmail.com" },
+    { name = "Troy Gunawardene", email = "gunawardene.t@northeastern.edu" },
 ]
 requires-python = ">=3.10"
 dependencies = [
@@ -19,8 +20,8 @@ agent-migrator = "agent_migrator.cli:main"
 agent-migrator-hook = "agent_migrator.on_stop_failure:main"
 
 [project.urls]
-Homepage = "https://github.com/builderpepc/agent-migrator"
-Repository = "https://github.com/builderpepc/agent-migrator"
+Homepage = "https://github.com/sergiocortessat/agent-migrator"
+Repository = "https://github.com/sergiocortessat/agent-migrator"
 
 [build-system]
 requires = ["hatchling"]
