@@ -8,7 +8,7 @@
     "destination": {
       "type": "string",
       "title": "Destination tool",
-      "description": "Agent to migrate to on failure. Accepted values: codex, gemini, cursor",
+      "description": "Agent to migrate to on failure. Accepted values: codex, gemini, cursor, opencode",
       "required": true
     },
     "trigger_errors": {
