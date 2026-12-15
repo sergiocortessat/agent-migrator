@@ -109,6 +109,11 @@ All pairs support:
 
 Conversations are read into a tool-agnostic normalized format (`TextMessage` and `ToolCallMessage` turns) and written out in the destination format. Each tool is implemented as a `AgentAdapter` subclass in `agent_relay/agents/`. This decouples all source/destination pairs — adding a new tool requires only a new adapter; all existing migration paths continue to work unchanged.
 
+### Cursor notes
+
+- **Quit Cursor completely before migrating to it** (`Cmd+Q`, not just closing the window). Cursor keeps its state in memory and rewrites it on its own schedule, so a conversation written while it is open can be overwritten and never appear in the sidebar. agent-relay now refuses to write to, or delete from, Cursor while it is running.
+- Open the project folder in Cursor at least once first, so Cursor has a workspace for it.
+
 ### OpenCode notes
 
 - **Worktrees:** sessions created in OpenCode worktrees are listed under the main repository, because they share its project.
