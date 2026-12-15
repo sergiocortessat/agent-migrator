@@ -1,8 +1,8 @@
 {
-  "name": "agent-migrator",
-  "description": "Claude Code plugins from the agent-migrator project.",
+  "name": "agent-relay",
+  "description": "Claude Code plugins from the agent-relay project.",
   "owner": {
-    "name": "builderpepc"
+    "name": "sergiocortessat"
   },
   "plugins": [
     {
@@ -10,7 +10,7 @@
       "description": "Automatically migrates your Claude Code session to a fallback agent on StopFailure events (rate limit, billing error, server outage, etc.).",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/builderpepc/agent-migrator.git",
+        "url": "https://github.com/sergiocortessat/agent-relay.git",
         "path": "cc-failover-plugin"
       }
     }

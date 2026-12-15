@@ -12,14 +12,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from agent_migrator.models import (
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     TextMessage,
     ToolCallMessage,
     inject_exit_plan_mode,
 )
-from agent_migrator.agents.base import AgentAdapter, AgentNetworkError
+from agent_relay.agents.base import AgentAdapter, AgentNetworkError
 
 
 class ServerUploadError(AgentNetworkError):

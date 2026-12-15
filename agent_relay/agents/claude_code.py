@@ -10,14 +10,14 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from agent_migrator.models import (
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     TextMessage,
     ToolCallMessage,
     inject_exit_plan_mode,
 )
-from agent_migrator.agents.base import AgentAdapter
+from agent_relay.agents.base import AgentAdapter
 
 # Record types to skip when reading conversations
 _SKIP_TYPES = {"file-history-snapshot", "progress", "system", "summary", "custom-title", "permission-mode"}

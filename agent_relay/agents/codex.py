@@ -8,14 +8,14 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from agent_migrator.models import (
+from agent_relay.models import (
     Conversation,
     ConversationInfo,
     StandardToolName,
     TextMessage,
     ToolCallMessage,
 )
-from agent_migrator.agents.base import AgentAdapter
+from agent_relay.agents.base import AgentAdapter
 
 _PROPOSED_PLAN_DISPLAY_RE = re.compile(
     r"\s*<proposed_plan>(.*?)</proposed_plan>\s*", re.DOTALL | re.IGNORECASE
@@ -790,7 +790,7 @@ class CodexAdapter(AgentAdapter):
                         "id": session_id,
                         "timestamp": now.isoformat(),
                         "cwd": cwd_str,
-                        "originator": "agent-migrator",
+                        "originator": "agent-relay",
                         "cli_version": "0.120.0",
                         "source": "cli",
                         "model_provider": model_provider,

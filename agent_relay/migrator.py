@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from agent_migrator.models import ConversationInfo, MigrationResult
-from agent_migrator.agents.base import AgentAdapter
+from agent_relay.models import ConversationInfo, MigrationResult
+from agent_relay.agents.base import AgentAdapter
 
 
 class MigrationEngine:

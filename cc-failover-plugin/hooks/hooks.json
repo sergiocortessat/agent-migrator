@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "agent-migrator-hook",
+            "command": "agent-relay-hook",
             "async": true
           }
         ]

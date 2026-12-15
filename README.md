@@ -1,4 +1,4 @@
-# agent-migrator
+# agent-relay
 
 A CLI tool for migrating conversation history between AI coding tools.
 
@@ -12,7 +12,7 @@ A CLI tool for migrating conversation history between AI coding tools.
 
 All pairs are supported bidirectionally. Works on macOS, Linux and Windows.
 
-> Originally forked from [builderpepc/agent-migrator](https://github.com/builderpepc/agent-migrator). See [Credits](#credits).
+> Originally forked from [agent-migrator by builderpepc](https://github.com/builderpepc/agent-migrator). See [Credits](#credits).
 
 ---
 
@@ -23,19 +23,19 @@ Requires [uv](https://docs.astral.sh/uv/).
 **Install globally** (recommended):
 
 ```bash
-uv tool install agent-migrator
+uv tool install agent-relay
 ```
 
 **Or install straight from GitHub:**
 
 ```bash
-uv tool install git+https://github.com/sergiocortessat/agent-migrator
+uv tool install git+https://github.com/sergiocortessat/agent-relay
 ```
 
 **Or run without installing:**
 
 ```bash
-uvx agent-migrator
+uvx agent-relay
 ```
 
 ---
@@ -47,7 +47,7 @@ uvx agent-migrator
 Run from inside a project directory:
 
 ```bash
-agent-migrator
+agent-relay
 ```
 
 The CLI walks you through:
@@ -59,7 +59,7 @@ The CLI walks you through:
 
 > **Cursor:** the project path must be a directory that has been opened as a workspace in Cursor at least once.
 
-> **OpenCode subagents:** sessions launched by a subagent are hidden from the list. Use `agent-migrator --include-subagents` to show them (marked with `↳`).
+> **OpenCode subagents:** sessions launched by a subagent are hidden from the list. Use `agent-relay --include-subagents` to show them (marked with `↳`).
 
 ### Non-interactive
 
@@ -68,7 +68,7 @@ Two subcommands expose the same engine for scripting and agentic use. Both accep
 **List conversations:**
 
 ```bash
-agent-migrator list --from claude-code --dir /path/to/project
+agent-relay list --from claude-code --dir /path/to/project
 ```
 
 ```json
@@ -78,14 +78,14 @@ agent-migrator list --from claude-code --dir /path/to/project
 **Migrate a conversation:**
 
 ```bash
-agent-migrator move --from claude-code --to codex --id 63ec7bb1-... --dir /path/to/project
+agent-relay move --from claude-code --to codex --id 63ec7bb1-... --dir /path/to/project
 ```
 
 ```json
 [{"source_id": "63ec7bb1-...", "destination_id": "019e51f7-...", "name": "pwa-capabilities-demo"}]
 ```
 
-Omit `--id` to migrate all conversations for the project. `--id` also accepts the ID of an OpenCode subagent session; to list subagents add `--include-subagents` to `list`. Run `agent-migrator list --help` or `agent-migrator move --help` for full options.
+Omit `--id` to migrate all conversations for the project. `--id` also accepts the ID of an OpenCode subagent session; to list subagents add `--include-subagents` to `list`. Run `agent-relay list --help` or `agent-relay move --help` for full options.
 
 ---
 
@@ -107,7 +107,7 @@ All pairs support:
 
 ## How it works
 
-Conversations are read into a tool-agnostic normalized format (`TextMessage` and `ToolCallMessage` turns) and written out in the destination format. Each tool is implemented as a `AgentAdapter` subclass in `agent_migrator/agents/`. This decouples all source/destination pairs — adding a new tool requires only a new adapter; all existing migration paths continue to work unchanged.
+Conversations are read into a tool-agnostic normalized format (`TextMessage` and `ToolCallMessage` turns) and written out in the destination format. Each tool is implemented as a `AgentAdapter` subclass in `agent_relay/agents/`. This decouples all source/destination pairs — adding a new tool requires only a new adapter; all existing migration paths continue to work unchanged.
 
 ### OpenCode notes
 
@@ -118,7 +118,7 @@ Conversations are read into a tool-agnostic normalized format (`TextMessage` and
 
 ### Extensibility
 
-To add support for a new coding agent, implement the `AgentAdapter` interface in `agent_migrator/agents/` and register it in `cli.py`:
+To add support for a new coding agent, implement the `AgentAdapter` interface in `agent_relay/agents/` and register it in `cli.py`:
 
 ```python
 class MyAgentAdapter(AgentAdapter):
@@ -155,9 +155,9 @@ class MyAgentAdapter(AgentAdapter):
 Clone the repo and run the CLI from source:
 
 ```bash
-git clone https://github.com/sergiocortessat/agent-migrator
-cd agent-migrator
-uv run agent-migrator
+git clone https://github.com/sergiocortessat/agent-relay
+cd agent-relay
+uv run agent-relay
 ```
 
 The scripts in [`scripts/`](scripts/) exercise individual adapters (for example `scripts/test_synthetic_migration.py`). To add a new agent, see [docs/adding-new-agents.md](docs/adding-new-agents.md).
@@ -166,7 +166,7 @@ The scripts in [`scripts/`](scripts/) exercise individual adapters (for example 
 
 ## Credits
 
-agent-migrator was created by [Troy Gunawardene](https://github.com/builderpepc) ([builderpepc/agent-migrator](https://github.com/builderpepc/agent-migrator)). This fork is maintained by [Sergio Cortessat](https://github.com/sergiocortessat) and adds the OpenCode adapter, macOS support (Cursor Agents Window and native Claude Code paths) and other fixes.
+agent-relay is based on [agent-migrator](https://github.com/builderpepc/agent-migrator), created by [Troy Gunawardene](https://github.com/builderpepc). It is maintained by [Sergio Cortessat](https://github.com/sergiocortessat) and adds the OpenCode adapter, macOS support (Cursor Agents Window and native Claude Code paths) and other fixes.
 
 ## License
 

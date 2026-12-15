@@ -6,7 +6,7 @@ Because Claude cannot respond during a StopFailure, the plugin uses desktop noti
 
 ## Prerequisites
 
-- **agent-migrator** — `uv tool install agent-migrator` (includes notify-py automatically)
+- **agent-relay** — `uv tool install agent-relay` (includes notify-py automatically)
 - **Supported platforms** — Windows 10/11, macOS 10.10+, Linux (libnotify)
 
 ## Installation
@@ -14,7 +14,7 @@ Because Claude cannot respond during a StopFailure, the plugin uses desktop noti
 **From the GitHub repo (recommended):**
 
 ```
-claude plugin marketplace add builderpepc/agent-migrator --sparse .claude-plugin cc-failover-plugin
+claude plugin marketplace add sergiocortessat/agent-relay --sparse .claude-plugin cc-failover-plugin
 claude plugin install cc-failover --config destination=<agent> --config "trigger_errors=rate_limit,billing_error,server_error"
 claude plugin enable cc-failover
 ```
@@ -22,7 +22,7 @@ claude plugin enable cc-failover
 **From a local clone:**
 
 ```
-claude plugin marketplace add ./agent-migrator
+claude plugin marketplace add ./agent-relay
 claude plugin install cc-failover --config destination=<agent> --config "trigger_errors=rate_limit,billing_error,server_error"
 claude plugin enable cc-failover
 ```
@@ -52,7 +52,7 @@ Default triggers: `rate_limit`, `billing_error`, `server_error`.
 
 1. Claude Code fires a `StopFailure` hook with the session ID and error code.
 2. The plugin checks whether the error type is configured to trigger migration.
-3. If so, it runs `agent-migrator move --from claude-code --to <destination> --id <session-id>`.
+3. If so, it runs `agent-relay move --from claude-code --to <destination> --id <session-id>`.
 4. A desktop notification reports success (with the destination session ID) or the reason for failure.
 
 Note: Claude Code's `StopFailure` hook is notification-only — the plugin cannot resume the session automatically. Open the destination tool and resume the migrated session from there.
