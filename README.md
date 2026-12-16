@@ -2,6 +2,8 @@
 
 A CLI tool for migrating conversation history between AI coding tools.
 
+Install it from PyPI as **`session-relay`**; the command you run is **`agent-relay`**.
+
 ## Supported Coding Agents
 
 - **Claude Code** (Anthropic)
@@ -26,7 +28,7 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv tool install session-relay
 ```
 
-The package is published on PyPI as `session-relay` (PyPI rejects `agent-relay` as too similar to an existing project). It installs the command **`agent-relay`**, which is what you run afterwards.
+The package is published on PyPI as `session-relay`. It installs the command **`agent-relay`**, which is what you run afterwards.
 
 **Or install straight from GitHub:**
 
