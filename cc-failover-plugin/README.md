@@ -6,7 +6,7 @@ Because Claude cannot respond during a StopFailure, the plugin uses desktop noti
 
 ## Prerequisites
 
-- **agent-relay** — `uv tool install agent-relay` (includes notify-py automatically)
+- **agent-relay** — `uv tool install agent-relay-cli`, which installs the `agent-relay` command (includes notify-py automatically)
 - **Supported platforms** — Windows 10/11, macOS 10.10+, Linux (libnotify)
 
 ## Installation

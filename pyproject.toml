@@ -1,5 +1,5 @@
 [project]
-name = "agent-relay"
+name = "agent-relay-cli"
 version = "0.2.0"
 description = "Migrate conversation history between AI coding agents"
 readme = "README.md"
@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 agent-relay = "agent_relay.cli:main"
+agent-relay-cli = "agent_relay.cli:main"
 agent-relay-hook = "agent_relay.on_stop_failure:main"
 
 [project.urls]
