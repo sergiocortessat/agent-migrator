@@ -6,6 +6,7 @@ Write-path tests create new files which are cleaned up after each test.
 """
 from __future__ import annotations
 
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -17,7 +18,8 @@ from agent_relay.models import StandardToolName, TextMessage, ToolCallMessage
 from agent_relay.agents.claude_code import ClaudeCodeAdapter
 from agent_relay.agents.codex import CodexAdapter
 
-CODEX_DEMO_PROJECT = Path("C:/Users/troyh/Documents/dev/codex-demo")
+# Project directory used for Codex tests. Override with the CODEX_DEMO_PROJECT env var.
+CODEX_DEMO_PROJECT = Path(os.environ.get("CODEX_DEMO_PROJECT", Path.home() / "Documents" / "codex-demo"))
 NATIVE_SESSION_ID = "019d84ae-774f-7e02-8e71-f46a1509334a"
 
 passed = 0

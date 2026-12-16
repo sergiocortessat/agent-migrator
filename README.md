@@ -172,7 +172,7 @@ cd agent-relay
 uv run agent-relay
 ```
 
-The scripts in [`scripts/`](scripts/) exercise individual adapters (for example `scripts/test_synthetic_migration.py`). To add a new agent, see [docs/adding-new-agents.md](docs/adding-new-agents.md).
+To add a new agent, see [docs/adding-new-agents.md](docs/adding-new-agents.md). To run the test scripts, see [docs/testing.md](docs/testing.md).
 
 ---
 

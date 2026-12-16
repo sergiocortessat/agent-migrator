@@ -964,7 +964,8 @@ def _build_cursor_plan_file(name: str, plan_content: str) -> str:
 def _encode_cursor_projects_path(project_path: Path) -> str:
     """
     Encode a project path for use in ~/.cursor/projects/{encoded}/.
-    C:\\Users\\troyh\\...\\project → c-Users-troyh-...-project
+    C:\\Users\\user\\...\\project → c-Users-user-...-project   (Windows)
+    /Users/user/.../project → Users-user-...-project         (macOS/Linux)
     (lowercase drive letter, remove colon, all separators → dash)
     """
     s = str(project_path)
