@@ -94,7 +94,7 @@ def main() -> None:
     except FileNotFoundError:
         _notify(
             "Claude Code Failover",
-            "agent-relay not found — install with: uv tool install agent-relay",
+            "agent-relay not found — install with: uv tool install agent-relay-cli",
         )
 
 

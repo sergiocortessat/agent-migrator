@@ -3,7 +3,7 @@ revision = 3
 requires-python = ">=3.10"
 
 [[package]]
-name = "agent-relay"
+name = "agent-relay-cli"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
