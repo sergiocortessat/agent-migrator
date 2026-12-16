@@ -23,10 +23,10 @@ Requires [uv](https://docs.astral.sh/uv/).
 **Install globally** (recommended):
 
 ```bash
-uv tool install agent-relay-cli
+uv tool install session-relay
 ```
 
-The package is published on PyPI as `agent-relay-cli` (PyPI rejected `agent-relay` as too similar to an existing project). It installs the command **`agent-relay`**, which is what you run afterwards.
+The package is published on PyPI as `session-relay` (PyPI rejects `agent-relay` as too similar to an existing project). It installs the command **`agent-relay`**, which is what you run afterwards.
 
 **Or install straight from GitHub:**
 
@@ -37,7 +37,7 @@ uv tool install git+https://github.com/sergiocortessat/agent-relay
 **Or run without installing:**
 
 ```bash
-uvx agent-relay-cli
+uvx session-relay
 ```
 
 ---
