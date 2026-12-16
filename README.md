@@ -184,6 +184,8 @@ To add a new agent, see [docs/adding-new-agents.md](docs/adding-new-agents.md). 
 
 agent-relay is based on [agent-migrator](https://github.com/builderpepc/agent-migrator), created by [Troy Gunawardene](https://github.com/builderpepc). It is maintained by [Sergio Cortessat](https://github.com/sergiocortessat) and adds the OpenCode adapter, macOS support (Cursor Agents Window and native Claude Code paths) and other fixes.
 
+Thanks also to [craynic](https://github.com/craynic), who contributed to the original project the fix that lets Cursor find workspaces opened through WSL.
+
 ## License
 
 [CC BY-SA 4.0](LICENSE). Derivative works must credit the original author and keep the same license.
