@@ -27,7 +27,7 @@ claude plugin install cc-failover --config destination=<agent> --config "trigger
 claude plugin enable cc-failover
 ```
 
-Replace `<agent>` with `codex`, `gemini`, or `cursor`.
+Replace `<agent>` with `codex`, `gemini`, `cursor`, or `opencode`.
 
 | Config key | Description |
 |---|---|
